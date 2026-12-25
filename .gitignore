@@ -1,0 +1,58 @@
+# 源码发布仓库忽略依赖、构建产物、本地配置、密钥与二进制包
+node_modules/
+dist/
+build/
+tmp/
+cache/
+logs/
+data/
+__pycache__/
+.env
+.env.*
+*.jks
+*.keystore
+*.pem
+*.key
+*.p12
+*.pfx
+*.ppk
+*.sqlite
+*.sqlite3
+*.db
+*.mdb
+*.zpk
+*.exe
+*.dll
+*.so
+*.dylib
+*.apk
+*.zap
+*.zcaapp
+config.local.*
+settings.local.*
+Cookies
+Cookies-journal
+Login Data
+Login Data-journal
+Web Data
+Web Data-journal
+cookies*.json
+cookies*.txt
+cookies*.dat
+cookies*.ini
+cookies*.yaml
+cookies*.yml
+*secret*.json
+*secret*.txt
+*secret*.dat
+*secret*.ini
+*secret*.yaml
+*secret*.yml
+*credential*.json
+*credential*.txt
+*credential*.dat
+*credential*.ini
+*credential*.yaml
+*credential*.yml
+.DS_Store
+Thumbs.db

@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>跨浏览器书签搬家与死链清理</title>
+  <link rel="stylesheet" href="../kit/ui/kit.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body class="kit">
+  <header class="kit-header">
+    <div class="kit-brand">
+      <img src="../icon.png" alt="">
+      <div>
+        <div class="kit-row nowrap" style="gap: 6px;">
+          <h1 data-kit-text="title">跨浏览器书签搬家与死链清理</h1>
+          <span class="kit-muted" data-kit-text="version"></span>
+        </div>
+        <p>只读多浏览器扫描 · 去重分类 · 高并发死链检测 · 安全导出搬家</p>
+      </div>
+    </div>
+
+    <nav class="kit-tabs" aria-label="主功能页签">
+      <button class="kit-tab active" data-view="scan">
+        书签扫描与整理
+        <span class="kit-count kit-hidden" id="tab-count-bookmarks">0</span>
+      </button>
+      <button class="kit-tab" data-view="check">
+        死链检测结果
+        <span class="kit-count kit-hidden" id="tab-count-dead">0</span>
+      </button>
+      <button class="kit-tab" data-view="export">
+        去重与导出搬家
+        <span class="kit-count kit-hidden" id="tab-count-dups">0</span>
+      </button>
+    </nav>
+
+    <div class="kit-header-actions">
+      <span class="kit-badge ok" id="readonly-badge">只读扫描保护</span>
+    </div>
+  </header>
+
+  <main class="kit-main">
+    <!-- 页签 1：书签扫描与整理 -->
+    <section class="kit-view active" id="view-scan">
+      <div class="kit-stack">
+        <div class="bm-kpi-grid">
+          <div class="bm-kpi">
+            <div class="bm-kpi-label">总书签数</div>
+            <div class="bm-kpi-value" id="kpi-total">0</div>
+          </div>
+          <div class="bm-kpi">
+            <div class="bm-kpi-label">来源浏览器/文件</div>
+            <div class="bm-kpi-value" id="kpi-sources">0</div>
+          </div>
+          <div class="bm-kpi">
+            <div class="bm-kpi-label">文件夹数</div>
+            <div class="bm-kpi-value" id="kpi-folders">0</div>
+          </div>
+          <div class="bm-kpi accent">
+            <div class="bm-kpi-label">待合并重复</div>
+            <div class="bm-kpi-value" id="kpi-dups">0</div>
+          </div>
+          <div class="bm-kpi danger">
+            <div class="bm-kpi-label">已检出死链</div>
+            <div class="bm-kpi-value" id="kpi-dead">0</div>
+          </div>
+        </div>
+
+        <div class="kit-card bm-toolbar">
+          <div class="kit-card-body">
+            <div class="kit-row">
+              <button class="kit-btn primary" id="btn-discover-browsers">一键扫描本机浏览器</button>
+              <button class="kit-btn" id="btn-import-files">导入文件 (HTML/JSON/JSONLZ4/CSV)</button>
+              <select class="kit-select bm-compact-select" id="autocat-mode" title="自动分类模式">
+                <option value="onlyUncategorized">仅分类未整理/根书签</option>
+                <option value="replace">按规则重排全部文件夹</option>
+                <option value="prefix">保留原目录并加分类前缀</option>
+              </select>
+              <button class="kit-btn" id="btn-auto-categorize">智能自动分类</button>
+              <span class="kit-spacer"></span>
+              <button class="kit-btn sm ghost danger" id="btn-clear-all">清空工作区</button>
+            </div>
+            <div class="bm-guide-strip">
+              <span class="bm-guide-dot"></span>
+              <span>支持拖拽 Chrome/Edge/Brave/Vivaldi/Opera/360/QQ 的 Bookmarks 文件、Firefox .jsonlz4 / places.sqlite、Netscape bookmarks.html、JSON 或 CSV 到窗口；全程只读扫描，绝不修改浏览器原始文件。</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 扫描到的本机浏览器来源面板 -->
+        <div class="kit-card kit-hidden" id="sources-panel">
+          <div class="kit-card-header">
+            <h3>发现的本机浏览器书签</h3>
+            <span class="kit-sub" id="sources-summary">只读模式 · 多配置自动识别</span>
+            <span class="kit-spacer"></span>
+            <button class="kit-btn sm ghost" id="btn-sources-toggle-all">全选 / 反选</button>
+            <button class="kit-btn sm primary" id="btn-import-selected-sources">导入选中来源</button>
+            <button class="kit-btn sm ghost" id="btn-sources-close">收起</button>
+          </div>
+          <div class="kit-card-body">
+            <div class="bm-source-grid" id="sources-grid"></div>
+          </div>
+        </div>
+
+        <!-- 双栏整理工作区 -->
+        <div class="bm-workspace">
+          <aside class="kit-card bm-sidebar">
+            <div class="kit-card-header">
+              <h3>文件夹导航</h3>
+              <span class="kit-spacer"></span>
+              <button class="kit-btn sm ghost" id="btn-new-folder" title="新建并移入文件夹">+ 分类</button>
+            </div>
+            <div class="bm-folder-hint">可拖曳右侧书签行到文件夹</div>
+            <div class="bm-folder-list" id="folder-list"></div>
+          </aside>
+
+          <div class="kit-card bm-list-card">
+            <div class="kit-card-header">
+              <input class="kit-input bm-search-input" id="bm-search" type="search" placeholder="搜索标题、网址、文件夹或来源…">
+              <select class="kit-select bm-compact-select" id="bm-browser-filter">
+                <option value="">全部来源</option>
+              </select>
+              <span class="kit-spacer"></span>
+              <span class="kit-muted" id="bm-selection-info"></span>
+            </div>
+            <div class="bm-batch-bar kit-hidden" id="bm-batch-bar">
+              <span id="bm-batch-count">已选 0 条</span>
+              <input class="kit-input bm-inline-folder-input" id="bm-move-target" list="bm-folder-datalist" placeholder="目标文件夹（如 AI / 工具）">
+              <datalist id="bm-folder-datalist"></datalist>
+              <button class="kit-btn sm primary" id="btn-batch-move">移动到文件夹</button>
+              <button class="kit-btn sm danger" id="btn-batch-delete">批量删除</button>
+              <span class="kit-spacer"></span>
+              <button class="kit-btn sm ghost" id="btn-batch-clear">取消选择</button>
+            </div>
+            <div class="kit-card-body flush bm-table-scroll" id="bm-table-wrap"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 页签 2：死链检测结果 -->
+    <section class="kit-view" id="view-check">
+      <div class="kit-stack">
+        <div class="kit-card">
+          <div class="kit-card-body">
+            <div class="kit-row">
+              <label class="bm-param">
+                <span>并发数</span>
+                <input class="kit-input bm-num-input" id="chk-concurrency" type="number" min="1" max="50" value="12">
+              </label>
+              <label class="bm-param">
+                <span>超时 (秒)</span>
+                <input class="kit-input bm-num-input" id="chk-timeout" type="number" min="1" max="30" value="6">
+              </label>
+              <label class="bm-param">
+                <span>域名节流 (ms)</span>
+                <input class="kit-input bm-num-input" id="chk-delay" type="number" min="0" max="3000" value="120">
+              </label>
+              <label class="kit-check">
+                <input type="checkbox" id="chk-only-unchecked">
+                <span>仅检测未检测项</span>
+              </label>
+              <span class="kit-spacer"></span>
+              <button class="kit-btn primary" id="btn-check-start">开始检测</button>
+              <button class="kit-btn danger kit-hidden" id="btn-check-cancel">停止检测</button>
+            </div>
+            <div class="bm-progress-wrap" id="chk-progress-wrap">
+              <div class="kit-row nowrap" style="margin-bottom: 6px;">
+                <span id="chk-progress-text" class="kit-secondary">就绪：HEAD 探测优先，405/403 自动回退 GET；401/403/405 归类为「需登录/反爬」防止误删。</span>
+                <span class="kit-spacer"></span>
+                <span class="kit-mono kit-muted" id="chk-progress-num">0 / 0</span>
+              </div>
+              <div class="kit-progress" id="chk-progress-bar"><i></i></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bm-status-pills" id="chk-status-pills">
+          <button class="kit-chip active" data-status="all">全部 <strong id="cnt-all">0</strong></button>
+          <button class="kit-chip bm-chip-dead" data-status="dead">死链 <strong id="cnt-dead">0</strong></button>
+          <button class="kit-chip bm-chip-auth" data-status="auth_blocked">需登录/反爬 <strong id="cnt-auth">0</strong></button>
+          <button class="kit-chip bm-chip-redirect" data-status="redirect">已跳转 <strong id="cnt-redirect">0</strong></button>
+          <button class="kit-chip bm-chip-timeout" data-status="timeout">超时 <strong id="cnt-timeout">0</strong></button>
+          <button class="kit-chip bm-chip-error" data-status="error">异常 <strong id="cnt-error">0</strong></button>
+          <button class="kit-chip bm-chip-ok" data-status="ok">正常 <strong id="cnt-ok">0</strong></button>
+          <button class="kit-chip" data-status="skipped">跳过 <strong id="cnt-skipped">0</strong></button>
+          <span class="kit-spacer"></span>
+          <input class="kit-input bm-search-sm" id="chk-search" type="search" placeholder="筛选检测结果…">
+        </div>
+
+        <div class="kit-card">
+          <div class="kit-card-header">
+            <h3>检测明细</h3>
+            <span class="kit-sub" id="chk-summary-sub"></span>
+            <span class="kit-spacer"></span>
+            <button class="kit-btn sm" id="btn-apply-redirects" disabled>一键更新已跳转链接</button>
+            <button class="kit-btn sm" id="btn-recheck-failed" disabled>重试异常/超时</button>
+            <button class="kit-btn sm danger" id="btn-clean-dead" disabled>一键清理死链</button>
+          </div>
+          <div class="kit-card-body flush bm-table-scroll" id="chk-table-wrap"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 页签 3：去重与导出搬家 -->
+    <section class="kit-view" id="view-export">
+      <div class="kit-stack">
+        <!-- 去重卡片 -->
+        <div class="kit-card">
+          <div class="kit-card-header">
+            <h3>跨浏览器合并去重</h3>
+            <span class="kit-sub" id="dedup-summary">自动保留最佳标题与最清晰文件夹路径，合并来源标签</span>
+            <span class="kit-spacer"></span>
+            <button class="kit-btn sm" id="btn-dedup-preview">重新扫描重复</button>
+            <button class="kit-btn sm primary" id="btn-dedup-apply" disabled>一键合并去重</button>
+          </div>
+          <div class="kit-card-body">
+            <div class="kit-row bm-dedup-opts">
+              <label class="kit-check"><input type="checkbox" id="opt-strip-tracking" checked><span>去除跟踪参数 (utm_* / spm / fbclid / gclid)</span></label>
+              <label class="kit-check"><input type="checkbox" id="opt-ignore-protocol" checked><span>忽略 http / https 差异</span></label>
+              <label class="kit-check"><input type="checkbox" id="opt-ignore-slash" checked><span>忽略末尾斜杠</span></label>
+              <label class="kit-check"><input type="checkbox" id="opt-ignore-www"><span>忽略 www. 前缀</span></label>
+              <label class="kit-check"><input type="checkbox" id="opt-ignore-hash"><span>忽略 # 锚点</span></label>
+            </div>
+            <div class="bm-dedup-stats kit-hidden" id="dedup-stats-bar"></div>
+            <div id="dedup-preview-wrap" class="bm-table-scroll-sm"></div>
+          </div>
+        </div>
+
+        <!-- 导出卡片 -->
+        <div class="kit-card">
+          <div class="kit-card-header">
+            <h3>跨浏览器通用导出</h3>
+            <span class="kit-sub">导出干净整齐的统一书签库</span>
+            <span class="kit-spacer"></span>
+            <label class="kit-check">
+              <input type="checkbox" id="exp-exclude-dead" checked>
+              <span>导出时自动排除已确认死链</span>
+            </label>
+          </div>
+          <div class="kit-card-body">
+            <div class="bm-export-grid">
+              <div class="bm-export-card featured">
+                <div class="bm-export-title">Netscape HTML <span class="kit-badge brand">搬家首选</span></div>
+                <p>通用 <code>bookmarks.html</code> 标准，可直接导入 Chrome、Edge、Firefox、Brave、Safari 等所有浏览器并保留目录层级。</p>
+                <div class="kit-row">
+                  <button class="kit-btn sm primary" data-export-format="html">导出 bookmarks.html</button>
+                  <button class="kit-btn sm ghost" data-preview-format="html">预览</button>
+                </div>
+              </div>
+              <div class="bm-export-card">
+                <div class="bm-export-title">JSON 完整备份</div>
+                <p>保留来源浏览器、标签、检测状态码、跳转目标与时间戳，适合长期存档和程序化二次处理。</p>
+                <div class="kit-row">
+                  <button class="kit-btn sm" data-export-format="json">导出 JSON</button>
+                  <button class="kit-btn sm ghost" data-preview-format="json">预览</button>
+                </div>
+              </div>
+              <div class="bm-export-card">
+                <div class="bm-export-title">CSV 表格 (UTF-8 BOM)</div>
+                <p>带 UTF-8 BOM 头，Excel / WPS 双击直开不乱码，便于团队筛选、审阅与批量核对。</p>
+                <div class="kit-row">
+                  <button class="kit-btn sm" data-export-format="csv">导出 CSV</button>
+                  <button class="kit-btn sm ghost" data-preview-format="csv">预览</button>
+                </div>
+              </div>
+              <div class="bm-export-card">
+                <div class="bm-export-title">Markdown 分类清单</div>
+                <p>按文件夹分组生成可读导航文档，直接放入 GitHub、Obsidian、Notion 或团队知识库。</p>
+                <div class="kit-row">
+                  <button class="kit-btn sm" data-export-format="md">导出 Markdown</button>
+                  <button class="kit-btn sm ghost" data-preview-format="md">预览</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 安全写回与快照备份 -->
+        <div class="kit-card">
+          <div class="kit-card-header">
+            <h3>安全快照备份与可选写回浏览器</h3>
+            <span class="kit-sub">默认只导出独立文件；仅当您手动确认后才写入目标 Bookmarks</span>
+            <span class="kit-spacer"></span>
+            <button class="kit-btn sm ghost" id="btn-open-backups">打开备份目录</button>
+          </div>
+          <div class="kit-card-body">
+            <div class="kit-banner warn" style="margin-bottom: 12px;">
+              <div class="kit-grow">
+                写回 Chromium 浏览器 <code>Bookmarks</code> 前请先关闭对应浏览器，防止进程退出时覆盖写入；本工具会强制先创建带时间戳的 <code>.bak</code> 完整快照，随时可一键恢复。
+              </div>
+            </div>
+            <div class="kit-row" style="margin-bottom: 12px;">
+              <select class="kit-select kit-grow" id="writeback-target-select">
+                <option value="">请先扫描本机浏览器，选择要写回的 Chromium Bookmarks 目标…</option>
+              </select>
+              <button class="kit-btn sm danger" id="btn-writeback-browser">备份并写回所选浏览器</button>
+            </div>
+            <div id="backups-list-wrap"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="kit-footer">
+    <span id="footer-status">跨浏览器书签搬家与死链清理 · 纯 Node.js 离线引擎 · 全程只读保护</span>
+    <span class="kit-spacer"></span>
+    <span id="footer-account"></span>
+  </footer>
+
+  <!-- 全局拖放蒙层 -->
+  <div class="bm-drop-overlay kit-hidden" id="drop-overlay">
+    <div class="bm-drop-box">
+      <div class="bm-drop-title">松开鼠标，只读导入书签文件</div>
+      <div class="bm-drop-sub">支持 bookmarks.html、Chromium Bookmarks、Firefox .jsonlz4 / places.sqlite、JSON 与 CSV</div>
+    </div>
+  </div>
+
+  <script src="../kit/ui/kit.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "id": "com.111330.bookmarkhub",
+  "name": "跨浏览器书签搬家与死链清理",
+  "version": "1.0.1",
+  "description": "一键只读扫描导入 Chrome、Edge、Brave、Vivaldi、Opera、360安全/极速、QQ浏览器、Firefox（places.sqlite / jsonlz4）及 HTML/JSON/CSV 书签；跨浏览器智能去重、规则自动分类、拖拽整理；高并发死链/404/重定向/需登录检测；安全快照备份并导出通用 bookmarks.html、JSON、CSV 与 Markdown。",
+  "author": "111330",
+  "homepage": "https://111330.com",
+  "icon": "icon.png",
+  "standalone": true,
+  "platforms": ["windows"],
+  "main": "main.js",
+  "minAppVersion": "2.13.0",
+  "permissions": ["membership:read", "events:subscribe"]
+}
